@@ -12,15 +12,8 @@ const world = {
 
 // 이미지 URL 목록
 const imageUrls = {
-    dog: 'assets/dog.png',
-    cat: 'assets/cat.png',
-    rabbit: 'assets/rabbit.png',
-    tweezers: 'assets/tweezers.png',
-    thermometer: 'assets/thermometer.png',
-    syringe: 'assets/syringe.png',
-    disinfectant: 'assets/disinfectant.png',
-    xray: 'assets/xray.png',
-    bandaid: 'assets/bandaid.png',
+    animals: 'assets/all.png', // 통합 스프라이트 시트
+    tools: 'assets/dogu.png',   // 도구 통합 스프라이트 시트 (3x3)
     background: 'assets/background.png',
     doctor: 'assets/doctor.png',
     tweezers_result: 'assets/tweezers_result.png',
@@ -67,27 +60,64 @@ let resultImage = { image: null, timer: 0 };
 let scrollX = 0; // 카메라 위치
 let gameOverTimer = 0; // 게임 오버 대기 타이머
 
+// --- 클래스 정의 ---
+
 // 동물 클래스
 class Animal {
-    constructor(x, y, width, height, image, name, data) {
+    constructor(x, y, width, height, name, data) {
         this.x = x;
         this.y = y;
         this.width = width;
         this.height = height;
-        this.image = image;
         this.name = name;
         this.data = data; // 원본 데이터 참조
         this.ailments = [];
+        this.state = 'hurt'; // 'hurt' (아픔, 기본) or 'happy' (치료완료)
+        
+        // 스프라이트 시트 설정 (초기값)
+        this.spriteWidth = 300; 
+        this.spriteHeight = 300;
     }
 
     draw() {
-        if (this.image && this.image.complete) {
-            ctx.drawImage(this.image, this.x, this.y, this.width, this.height);
+        const atlas = imageManager.images.animals;
+        if (atlas && atlas.complete) {
+            // 스프라이트 시트 크기에 맞춰 1칸 크기 동적 계산 (2x3 구조: 가로 2상태, 세로 3동물)
+            this.spriteWidth = atlas.width / 2;
+            this.spriteHeight = atlas.height / 3;
+
+            // 스프라이트 좌표 계산
+            // 열(Column): 상태 (hurt=0, happy=1)
+            // 행(Row): 동물 종류 (spriteIndex)
+            const col = this.state === 'happy' ? 1 : 0;
+            const row = this.data.spriteIndex;
+            
+            // 미세 조정 (각 동물별 offset 적용)
+            const offsetX = this.data.offsetX || 0;
+            const offsetY = this.data.offsetY || 0;
+            
+            const sx = col * this.spriteWidth + offsetX;
+            const sy = row * this.spriteHeight + offsetY;
+
+            ctx.drawImage(
+                atlas, 
+                sx, sy, this.spriteWidth, this.spriteHeight, // 소스(잘라낼) 영역
+                this.x, this.y, this.width, this.height      // 그릴 영역
+            );
         } else {
             ctx.fillStyle = 'gray';
             ctx.fillRect(this.x, this.y, this.width, this.height);
         }
-        this.ailments.forEach(ailment => ailment.draw(this));
+        
+        // 아픈 상태일 때만 증상 표시 (행복할 땐 깨끗하게)
+        if (this.state === 'hurt') {
+            this.ailments.forEach(ailment => ailment.draw(this));
+        }
+
+        // 디버깅용: 동물 영역 표시 (빨간 테두리)
+        // ctx.strokeStyle = 'red';
+        // ctx.lineWidth = 2;
+        // ctx.strokeRect(this.x, this.y, this.width, this.height);
     }
 }
 
@@ -129,27 +159,77 @@ class Ailment {
 
 // 도구 클래스
 class Tool {
-    constructor(x, y, width, height, image, name) {
+    constructor(x, y, width, height, spriteIndex, name, offsetX = 0, offsetY = 0) {
         this.x = x;
         this.y = y;
         this.initialX = x;
         this.initialY = y;
         this.width = width;
         this.height = height;
-        this.image = image;
+        this.spriteIndex = spriteIndex; // 도구 인덱스 (0~5)
         this.name = name;
         this.isDragging = false;
         this.dragOffsetX = 0;
         this.dragOffsetY = 0;
+        this.offsetX = offsetX;
+        this.offsetY = offsetY; 
     }
 
     draw() {
-        if (this.image && this.image.complete) {
-            ctx.drawImage(this.image, this.x, this.y, this.width, this.height);
-        } else {
-            ctx.fillStyle = 'lightgray';
-            ctx.fillRect(this.x, this.y, this.width, this.height);
-        }
+        const atlas = imageManager.images.tools;
+        if (!atlas || !atlas.complete) return;
+
+        const COLS = 3;
+        const ROWS = 2;
+
+        const spriteWidth = atlas.width / COLS;
+        const spriteHeight = atlas.height / ROWS;
+
+        const col = this.spriteIndex % COLS;
+        const row = Math.floor(this.spriteIndex / COLS);
+
+        const sx = col * spriteWidth;
+        const sy = row * spriteHeight;
+
+        const padding = 25;     // ⭐ 여백 (줄일수록 타이트)
+        const radius = 10;     // 둥근 정도
+
+        const boxX = this.x + padding;
+        const boxY = this.y + padding;
+        const boxW = 85;
+        const boxH = 85;
+
+        // ✅ 1. 라운드 배경 + 보더
+        drawRoundRect(ctx, boxX, boxY, boxW, boxH, radius);
+
+        ctx.fillStyle = "#F2F8FF";     // 배경색
+        ctx.fill();
+
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#4A90E2";  // 보더색
+        ctx.stroke();
+
+        // ✅ 2. 내부를 클리핑 (이미지가 둥근 영역 밖으로 못 나가게)
+        ctx.save();
+        drawRoundRect(ctx, boxX, boxY, boxW, boxH, radius);
+        ctx.clip();
+
+        const adjust = TOOL_OFFSET[this.spriteIndex] || { x:0, y:0, scale:1 };
+
+        const imgW = boxW * adjust.scale;
+        const imgH = boxH * adjust.scale;
+
+        // 가운데 정렬 + 개별 오프셋
+        const imgX = boxX + (boxW - imgW) / 2 + adjust.x;
+        const imgY = boxY + (boxH - imgH) / 2 + adjust.y;
+
+        ctx.drawImage(
+            atlas,
+            sx, sy, spriteWidth, spriteHeight,
+            imgX, imgY, imgW, imgH
+        );
+
+        ctx.restore();
     }
 
     resetPosition() {
@@ -158,11 +238,27 @@ class Tool {
     }
 }
 
-// 데이터 정의
+function drawRoundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+}
+
+
+// --- 데이터 정의 ---
+
 const animalsData = [
-    { name: '강아지', width: 200, height: 200, imageKey: 'dog' },
-    { name: '고양이', width: 180, height: 180, imageKey: 'cat' },
-    { name: '토끼', width: 150, height: 220, imageKey: 'rabbit' },
+    { name: '강아지', width: 200, height: 200, spriteIndex: 0, offsetX: 0, offsetY: -30 },
+    { name: '토끼', width: 200, height: 200, spriteIndex: 1, offsetX: 0, offsetY: -55 },
+    { name: '고양이', width: 200, height: 200, spriteIndex: 2, offsetX: 0, offsetY: -100 },
 ];
 
 const ailmentsData = [
@@ -175,13 +271,23 @@ const ailmentsData = [
 ];
 
 const toolData = [
-    { name: '핀셋', imageKey: 'tweezers' },
-    { name: '체온계', imageKey: 'thermometer' },
-    { name: '주사기', imageKey: 'syringe' },
-    { name: '소독약', imageKey: 'disinfectant' },
-    { name: '엑스레이', imageKey: 'xray' },
-    { name: '밴드', imageKey: 'bandaid' },
+    { name: '핀셋', spriteIndex: 0 },
+    { name: '체온계', spriteIndex: 1 },
+    { name: '주사기', spriteIndex: 2 },
+    { name: '소독약', spriteIndex: 3 },
+    { name: '엑스레이', spriteIndex: 4 },
+    { name: '밴드', spriteIndex: 5 },
 ];
+
+const TOOL_OFFSET = {
+    0: { x: -15,  y: 0,  scale: 1.3 },  // 핀셋
+    1: { x: -10,  y: 0, scale: 1.3 }, // 체온계
+    2: { x: 15, y: 0,  scale: 1.3 },  // 주사기
+    3: { x: -15,  y: 5,  scale: 1.3 }, // 소독약
+    4: { x: 0,  y: 5, scale: 1.3 },  // 엑스레이
+    5: { x: 10, y: 5,  scale: 1.3 },  // 밴드
+};
+
 
 // 게임 변수
 let currentAnimal = null; // 진료 중인 동물 (Animal 객체)
@@ -191,15 +297,16 @@ let draggedTool = null;
 
 function setupTools() {
     tools.length = 0;
-    const toolWidth = 65;
-    const toolHeight = 65;
+    const toolWidth = 130;
+    const toolHeight = 130;
     const toolSpacing = 10;
     const startX = (world.width - (toolData.length * (toolWidth + toolSpacing) - toolSpacing)) / 2;
-    const startY = world.height - 85;
+    const startY = world.height - 130;
 
     toolData.forEach((data, index) => {
         const x = startX + index * (toolWidth + toolSpacing);
-        tools.push(new Tool(x, startY, toolWidth, toolHeight, imageManager.images[data.imageKey], data.name));
+        // Tool 생성자 인자 변경: image 객체 대신 spriteIndex 전달        
+        tools.push(new Tool(x, startY, toolWidth, toolHeight, data.spriteIndex, data.name));                 
     });
 }
 
@@ -214,7 +321,7 @@ function refillWaitingRoom() {
         const data = animalsData[Math.floor(Math.random() * animalsData.length)];
         const x = startX + i * spacing;
         const y = (world.height - data.height) / 2 + 50; // 50px 아래로 이동
-        waitingAnimals.push(new Animal(x, y, data.width, data.height, imageManager.images[data.imageKey], data.name, data));
+        waitingAnimals.push(new Animal(x, y, data.width, data.height, data.name, data));
     }
 }
 
@@ -228,6 +335,8 @@ let currentTreatmentLog = []; // 현재 환자의 치료 로그
 
 // 진료 기록부 UI 업데이트 함수들
 function updateCurrentPatientUI(animal) {
+    if (!patientInfoEl || !symptomListEl) return; // 안전장치
+
     symptomListEl.innerHTML = ''; // 초기화
     currentTreatmentLog = []; // 로그 초기화
     
@@ -248,7 +357,7 @@ function updateCurrentPatientUI(animal) {
 }
 
 function markAilmentAsTreated(ailmentName) {
-    // 이름으로 매칭하여 처리 (단순화를 위해)
+    if (!symptomListEl) return;
     const items = symptomListEl.getElementsByTagName('li');
     for (let item of items) {
         if (item.textContent === ailmentName && !item.classList.contains('treated')) {
@@ -260,6 +369,7 @@ function markAilmentAsTreated(ailmentName) {
 }
 
 function addHistoryRecord(animal) {
+    if (!historyListEl) return;
     const li = document.createElement('li');
     const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     
@@ -270,7 +380,7 @@ function addHistoryRecord(animal) {
     historyListEl.prepend(li); // 최신순
     
     treatedTotalCount++;
-    treatedCountEl.textContent = treatedTotalCount;
+    if (treatedCountEl) treatedCountEl.textContent = treatedTotalCount;
 }
 
 // 초기화
@@ -297,9 +407,7 @@ function nextTurn() {
     currentAnimal.y = (world.height - currentAnimal.height) / 2 - 50 + 100; // 기존 -50에 +50 -> 중앙 정렬
     
     gameState = 'entering';
-    // 입장 시작 시 미리 UI에 표시하지 않고, 도착하거나 증상이 생성될 때 표시하는 것이 자연스러움.
-    // 하지만 entering 상태에서 미리 보여주는 것도 나쁘지 않음. 
-    // 여기선 증상이 생성된 후(generateAilments 호출 후)에 업데이트해야 정확함.
+    // 입장 시 UI는 아직 대기중 표시가 자연스러울 수 있으나, 편의상 여기서 업데이트하지 않음
 }
 
 // 진료실 이동 애니메이션 시작
@@ -351,12 +459,12 @@ function gameLoop() {
 
             // 진행률에 따른 동물 이동 (Lerp)
             const progress = scrollX / world.width;
-            const targetX = world.width + 50;
+            const targetX = world.width + 160;
             currentAnimal.x = currentAnimal.startX + (targetX - currentAnimal.startX) * progress;
         } else {
             // 도착 완료
             scrollX = world.width;
-            currentAnimal.x = world.width + 50;
+            currentAnimal.x = world.width + 160;
             currentAnimal.y = (world.height - currentAnimal.height) / 2 - 50 + 100; // 중앙 정렬
             
             generateAilments(currentAnimal);
@@ -367,7 +475,7 @@ function gameLoop() {
     
     if (gameState === 'entering') {
         const speed = 2;
-        const targetX = world.width + 50; // 진료대 위치
+        const targetX = world.width + 150; // 진료대 위치
         
         if (currentAnimal.x < targetX) {
             currentAnimal.x += speed;
@@ -411,7 +519,7 @@ function gameLoop() {
         ctx.fillStyle = 'black';
         ctx.font = '30px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText('진료할 친구를 클릭해주세요!', world.width / 2, 100);
+        ctx.fillText('아픈  친구들이 있어요 클릭해서 진료를 시작 해주세요!', world.width / 2, 100);
     }
 
     // --- 진료실 (world.width ~ world.width * 2) ---
@@ -428,7 +536,7 @@ function gameLoop() {
     if (doctorImg && doctorImg.complete) {
         const doctorWidth = 250;
         const doctorHeight = 250;
-        const doctorX = world.width + (world.width - doctorWidth) / 2; // 진료실 중앙
+        const doctorX = world.width + (world.width - (doctorWidth/2)) / 2; // 진료실 중앙
         const doctorY = (world.height - doctorHeight) / 2 - 50;
         ctx.drawImage(doctorImg, doctorX, doctorY, doctorWidth, doctorHeight);
     }
@@ -466,19 +574,94 @@ function gameLoop() {
 
         // 게임 오버 메시지
         if (gameState === 'gameOver') {
-            ctx.fillStyle = 'blue';
-            ctx.font = '40px Arial';
+            const text = '치료 성공!';
+            const x = world.width / 2;
+            const y = world.height - 60;
+
+            ctx.font = 'bold 40px Arial';
             ctx.textAlign = 'center';
-            ctx.fillText('치료 성공!', world.width / 2, world.height / 2 - 40);
+            ctx.textBaseline = 'middle';
+
+            // ✅ 그림자
+            ctx.shadowColor = 'rgba(0,0,0,0.4)';
+            ctx.shadowBlur = 8;
+            ctx.shadowOffsetX = 3;
+            ctx.shadowOffsetY = 3;
+
+            // ✅ 텍스트 크기 측정 (배경 박스용)
+            const metrics = ctx.measureText(text);
+            const paddingX = 30;
+            const paddingY = 18;
+            const boxW = metrics.width + paddingX * 2;
+            const boxH = 50 + paddingY;
+
+            const boxX = x - boxW / 2;
+            const boxY = y - boxH / 2;
+
+            // ✅ 반투명 배경 박스
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            ctx.beginPath();
+            ctx.roundRect(boxX, boxY, boxW, boxH, 16);
+            ctx.fill();
+
+            // 그림자 리셋 (배경에만 적용)
+            ctx.shadowColor = 'transparent';
+
+            // ✅ 텍스트 외곽선
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#1E88E5';
+            ctx.strokeText(text, x, y);
+
+            // ✅ 텍스트 본문
+            ctx.fillStyle = '#0D47A1';
+            ctx.fillText(text, x, y);
         }
+
     }
 
     // 메시지 토스트
     if (message.timer > 0) {
-        ctx.fillStyle = message.color;
-        ctx.font = '30px Arial';
+        const text = message.text;
+        const x = world.width / 2;
+        const y = world.height - 60;
+
+        ctx.font = 'bold 40px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText(message.text, world.width / 2, world.height / 2);
+        ctx.textBaseline = 'middle';
+
+        // ✅ 그림자
+        ctx.shadowColor = 'rgba(0,0,0,0.4)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetX = 3;
+        ctx.shadowOffsetY = 3;
+
+        // ✅ 텍스트 크기 측정 (배경 박스용)
+        const metrics = ctx.measureText(text);
+        const paddingX = 30;
+        const paddingY = 18;
+        const boxW = metrics.width + paddingX * 2;
+        const boxH = 50 + paddingY;
+
+        const boxX = x - boxW / 2;
+        const boxY = y - boxH / 2;
+
+        // ✅ 반투명 배경 박스
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 16);
+        ctx.fill();
+
+        // 그림자 리셋 (배경에만 적용)
+        ctx.shadowColor = 'transparent';
+
+        // ✅ 텍스트 외곽선
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#1E88E5';
+        ctx.strokeText(text, x, y);
+
+        // ✅ 텍스트 본문
+        ctx.fillStyle = message.color;
+        ctx.fillText(text, x, y);
         message.timer--;
     }
 
@@ -556,6 +739,7 @@ function handleInteractionEnd() {
             if (currentAnimal.ailments.length === 0) {
                 gameState = 'gameOver';
                 gameOverTimer = 300; // 5초 대기 (결과 이미지 볼 시간 확보)
+                currentAnimal.state = 'happy'; // 치료 완료 -> 행복한 표정
                 addHistoryRecord(currentAnimal); // 히스토리 추가
             }
         } else if (candidates.length > 0) {
