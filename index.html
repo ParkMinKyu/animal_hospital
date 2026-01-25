@@ -8,7 +8,29 @@
 </head>
 <body>
     <h1>동물병원 놀이</h1>
-    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <div id="game-container">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="sidebar">
+            <h2>📋 진료 기록부</h2>
+            
+            <div id="current-patient-section">
+                <h3>현재 환자</h3>
+                <div id="patient-info">
+                    <p>대기 중...</p>
+                </div>
+                <ul id="symptom-list">
+                    <!-- 증상 목록이 여기에 표시됨 -->
+                </ul>
+            </div>
+
+            <div id="history-section">
+                <h3>치료 완료 목록 (<span id="treated-count">0</span>)</h3>
+                <ul id="history-list">
+                    <!-- 치료 완료된 동물들이 여기에 추가됨 -->
+                </ul>
+            </div>
+        </div>
+    </div>
     <script src="game.js"></script>
 </body>
 </html>
