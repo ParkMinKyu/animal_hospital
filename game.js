@@ -13,6 +13,7 @@ const world = {
 // 이미지 URL 목록
 const imageUrls = {
     animals: 'assets/all.png', // 통합 스프라이트 시트
+    animals2: 'assets/all2.png', // 두번째 통합 스프라이트 시트
     tools: 'assets/dogu.png',   // 도구 통합 스프라이트 시트 (3x3)
     background: 'assets/background.png',
     doctor: 'assets/doctor.png',
@@ -53,6 +54,65 @@ const imageManager = {
     }
 };
 
+// 오디오 로딩 관리
+const audioManager = {
+    audios: {},
+    loadedCount: 0,
+    totalCount: 0,
+    
+    loadAudios(callback) {
+        const audioUrls = new Set();
+        animalsData.forEach(animal => {
+            if (animal.enterSound) audioUrls.add(animal.enterSound);
+            if (animal.curedSound) audioUrls.add(animal.curedSound);
+        });
+        
+        this.totalCount = audioUrls.size;
+        if (this.totalCount === 0) {
+            callback();
+            return;
+        }
+
+        audioUrls.forEach(url => {
+            const audio = new Audio();
+            audio.src = url;
+            this.audios[url] = audio;
+            
+            // 'canplaythrough' 이벤트는 데이터가 충분히 로드되어 끊김 없이 재생 가능할 때 발생
+            audio.addEventListener('canplaythrough', () => {
+                this.loadedCount++;
+                if (this.loadedCount === this.totalCount) {
+                    callback();
+                }
+            });
+            
+            audio.onerror = () => {
+                console.error(`오디오 로딩 실패: ${url}`);
+                this.loadedCount++;
+                if (this.loadedCount === this.totalCount) {
+                    callback();
+                }
+            };
+        });
+    }
+};
+
+// 사운드 재생 함수 (파일 없으면 대체 사운드 재생)
+function playSound(src, animalName, soundType) {
+    if (audioManager.audios[src] && audioManager.audios[src].readyState > 2) { // readyState > 2 (HAVE_CURRENT_DATA) - 로드 되었는지 확인
+        audioManager.audios[src].currentTime = 0;
+        audioManager.audios[src].play().catch(e => console.error("오디오 재생 실패:", e));
+    } else {
+        // 파일이 없거나 로드 실패 시 대체 사운드 재생
+        if (soundType === 'enter') {
+            playGenericEnterSound(animalName);
+        } else if (soundType === 'cured') {
+            playGenericCuredSound(animalName);
+        }
+    }
+}
+
+
 // 게임 상태
 let gameState = 'loading'; // loading, waiting, transition, playing, gameOver, entering
 let message = { text: '', color: 'red', timer: 0 };
@@ -80,7 +140,8 @@ class Animal {
     }
 
     draw() {
-        const atlas = imageManager.images.animals;
+        const atlasKey = this.data.atlasKey || 'animals';
+        const atlas = imageManager.images[atlasKey];
         if (atlas && atlas.complete) {
             // 스프라이트 시트 크기에 맞춰 1칸 크기 동적 계산 (2x3 구조: 가로 2상태, 세로 3동물)
             this.spriteWidth = atlas.width / 2;
@@ -256,9 +317,12 @@ function drawRoundRect(ctx, x, y, w, h, r) {
 // --- 데이터 정의 ---
 
 const animalsData = [
-    { name: '강아지', width: 200, height: 200, spriteIndex: 0, offsetX: 0, offsetY: -30 },
-    { name: '토끼', width: 200, height: 200, spriteIndex: 1, offsetX: 0, offsetY: -55 },
-    { name: '고양이', width: 200, height: 200, spriteIndex: 2, offsetX: 0, offsetY: -100 },
+    { name: '강아지', width: 200, height: 200, spriteIndex: 0, offsetX: 0, offsetY: -30, atlasKey: 'animals', enterSound: 'assets/강아지_enter.mp3', curedSound: 'assets/강아지_cured.mp3' },
+    { name: '토끼', width: 200, height: 200, spriteIndex: 1, offsetX: 0, offsetY: -55, atlasKey: 'animals', enterSound: 'assets/토끼_enter.mp3', curedSound: 'assets/토끼_cured.mp3' },
+    { name: '고양이', width: 200, height: 200, spriteIndex: 2, offsetX: 0, offsetY: -100, atlasKey: 'animals', enterSound: 'assets/고양이_enter.mp3', curedSound: 'assets/고양이_cured.mp3' },
+    { name: '카피바라', width: 200, height: 200, spriteIndex: 0, offsetX: 0, offsetY: 0, atlasKey: 'animals2', enterSound: 'assets/카피바라_enter.mp3', curedSound: 'assets/카피바라_cured.mp3' },
+    // { name: '아기사슴', width: 200, height: 200, spriteIndex: 1, offsetX: 0, offsetY: -55, atlasKey: 'animals2' },
+    { name: '햄스터', width: 200, height: 200, spriteIndex: 2, offsetX: 0, offsetY: -50, atlasKey: 'animals2', enterSound: 'assets/햄스터_enter.mp3', curedSound: 'assets/햄스터_cured.mp3' },
 ];
 
 const ailmentsData = [
@@ -310,6 +374,8 @@ function setupTools() {
     });
 }
 
+let nextAnimalIndex = 0;
+
 // 대기실 동물 생성 (리필)
 function refillWaitingRoom() {
     waitingAnimals = [];
@@ -318,7 +384,9 @@ function refillWaitingRoom() {
     const spacing = 200;
     
     for (let i = 0; i < count; i++) {
-        const data = animalsData[Math.floor(Math.random() * animalsData.length)];
+        // 순차적으로 선택 (돌아가면서)
+        const data = animalsData[Math.floor(Math.random() * animalsData.length)];            
+
         const x = startX + i * spacing;
         const y = (world.height - data.height) / 2 + 50; // 50px 아래로 이동
         waitingAnimals.push(new Animal(x, y, data.width, data.height, data.name, data));
@@ -481,6 +549,7 @@ function gameLoop() {
             currentAnimal.x += speed;
         } else {
             currentAnimal.x = targetX;
+            playSound(currentAnimal.data.enterSound, currentAnimal.name, 'enter'); // 입장 사운드 재생
             generateAilments(currentAnimal);
             setupTools();
             gameState = 'playing';
@@ -670,6 +739,11 @@ function gameLoop() {
 
 // 입력 처리
 function handleInteractionStart(pos) {
+    // 사용자의 첫 상호작용 시 오디오 컨텍스트 활성화 (자동재생 정책 대응)
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+
     if (gameState === 'waiting') {
         startTransition();
         return;
@@ -699,6 +773,107 @@ function handleInteractionMove(pos) {
     }
 }
 
+// 효과음 재생 (Web Audio API)
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playSuccessSound() {
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+    
+    const oscillator = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+    oscillator.frequency.exponentialRampToValueAtTime(1046.5, audioCtx.currentTime + 0.1); // C6
+    
+    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    
+    oscillator.start();
+    oscillator.stop(audioCtx.currentTime + 0.5);
+}
+
+function playFailSound() {
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+    
+    const oscillator = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    oscillator.type = 'sawtooth'; // 약간 거친 톱니파
+    oscillator.frequency.setValueAtTime(164.81, audioCtx.currentTime); // E3
+    oscillator.frequency.exponentialRampToValueAtTime(82.41, audioCtx.currentTime + 0.2); // E2
+    
+    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+    
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    
+    oscillator.start();
+    oscillator.stop(audioCtx.currentTime + 0.2);
+}
+
+// 동물의 이름 기반으로 고유 주파수 생성 (음높이 조절용)
+function getHashBasedFrequency(name) {
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) {
+        hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    // 기본 주파수(A4 = 440Hz)에서 해시값에 따라 약간의 변화를 줌
+    // 300Hz ~ 600Hz 사이의 값을 갖도록 조절
+    return 300 + (Math.abs(hash) % 300);
+}
+
+// 대체 입장 사운드 (파일 없을 때)
+function playGenericEnterSound(animalName) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const oscillator = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    const baseFreq = getHashBasedFrequency(animalName);
+    
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(baseFreq * 1.2, audioCtx.currentTime + 0.1);
+
+    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    oscillator.start();
+    oscillator.stop(audioCtx.currentTime + 0.5);
+}
+
+// 대체 치료 완료 사운드 (파일 없을 때)
+function playGenericCuredSound(animalName) {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const oscillator = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    const baseFreq = getHashBasedFrequency(animalName);
+
+    oscillator.type = 'triangle';
+    oscillator.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(baseFreq * 1.5, audioCtx.currentTime + 0.1);
+    oscillator.frequency.exponentialRampToValueAtTime(baseFreq * 0.8, audioCtx.currentTime + 0.4);
+
+    gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.0);
+    
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    oscillator.start();
+    oscillator.stop(audioCtx.currentTime + 1.0);
+}
+
 function handleInteractionEnd() {
     if (draggedTool && currentAnimal && currentAnimal.ailments.length > 0) {
         // 화면상 동물 좌표
@@ -725,6 +900,7 @@ function handleInteractionEnd() {
 
         if (match) {
             // 치료 성공
+            playSuccessSound(); // 효과음 재생
             resultImage.image = imageManager.images[match.ailment.resultImageKey];
             resultImage.timer = 240; // 4초
             
@@ -732,18 +908,20 @@ function handleInteractionEnd() {
             markAilmentAsTreated(match.ailment.name);
             currentTreatmentLog.push({ ailment: match.ailment.name, tool: draggedTool.name });
             
-            // 배열에서 제거 (splice는 인덱스가 밀릴 수 있으므로 주의해야 하지만, 여기선 하나만 제거하고 리턴하므로 괜찮음)
-            // 단, candidates에는 원본 인덱스를 저장해뒀으므로 그것을 사용.
             currentAnimal.ailments.splice(match.index, 1);
             
             if (currentAnimal.ailments.length === 0) {
+                playSound(currentAnimal.data.curedSound, currentAnimal.name, 'cured'); // 치료 완료 사운드
                 gameState = 'gameOver';
                 gameOverTimer = 300; // 5초 대기 (결과 이미지 볼 시간 확보)
                 currentAnimal.state = 'happy'; // 치료 완료 -> 행복한 표정
                 addHistoryRecord(currentAnimal); // 히스토리 추가
+            } else {
+                playSuccessSound(); // 개별 치료 성공 효과음
             }
         } else if (candidates.length > 0) {
             // 범위 내에 상처는 있지만 맞는 도구가 아님
+            playFailSound(); // 실패 효과음 재생
             showMessage('잘못된 도구예요!', 'red');
         }
     }
@@ -776,8 +954,25 @@ canvas.addEventListener('touchend', (e) => {
 });
 
 // 게임 시작
-imageManager.loadImages(() => {
-    console.log("모든 이미지 로딩 완료!");
+function startGame() {
+    console.log("모든 에셋 로딩 완료!");
     initWaitingRoom();
     gameLoop();
+}
+
+let imagesLoaded = false;
+let audiosLoaded = false;
+
+imageManager.loadImages(() => {
+    imagesLoaded = true;
+    if (audiosLoaded) {
+        startGame();
+    }
+});
+
+audioManager.loadAudios(() => {
+    audiosLoaded = true;
+    if (imagesLoaded) {
+        startGame();
+    }
 });
