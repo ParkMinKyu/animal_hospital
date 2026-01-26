@@ -133,6 +133,7 @@ class Animal {
         this.data = data; // 원본 데이터 참조
         this.ailments = [];
         this.state = 'hurt'; // 'hurt' (아픔, 기본) or 'happy' (치료완료)
+        this.speechBubble = null;
         
         // 스프라이트 시트 설정 (초기값)
         this.spriteWidth = 300; 
@@ -175,10 +176,111 @@ class Animal {
             this.ailments.forEach(ailment => ailment.draw(this));
         }
 
+        // 말풍선 그리기
+        if (this.speechBubble) {
+            this.speechBubble.draw();
+        }
+
         // 디버깅용: 동물 영역 표시 (빨간 테두리)
         // ctx.strokeStyle = 'red';
         // ctx.lineWidth = 2;
         // ctx.strokeRect(this.x, this.y, this.width, this.height);
+    }
+
+    update() {
+        if (this.speechBubble) {
+            this.speechBubble.update();
+            if (this.speechBubble.timer <= 0) {
+                this.speechBubble = null;
+            }
+        }
+    }
+}
+
+// 한글 받침 여부에 따라 조사(이/가)를 선택하는 함수
+function getKoreanParticle(word, particleI, particleGa) {
+    const lastChar = word[word.length - 1];
+    const lastCharCode = lastChar.charCodeAt(0);
+
+    // 한글 범위(가-힣)인지 확인
+    if (lastCharCode < 0xAC00 || lastCharCode > 0xD7A3) {
+        return particleGa; // 한글이 아니면 '가'를 붙임
+    }
+
+    // 종성(받침) 유무 확인
+    const hasBatchim = (lastCharCode - 0xAC00) % 28 > 0;
+
+    return hasBatchim ? particleI : particleGa;
+}
+
+// 말풍선 클래스
+class SpeechBubble {
+    constructor(animal, text, duration = 300) { // 기본 5초
+        this.animal = animal;
+        this.text = text;
+        this.timer = duration;
+        this.padding = 15;
+        this.arrowHeight = 10;
+        this.radius = 10;
+    }
+
+    update() {
+        if (this.timer > 0) {
+            this.timer--;
+        }
+    }
+
+    draw() {
+        if (this.timer <= 0) return;
+
+        ctx.font = 'bold 18px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const metrics = ctx.measureText(this.text);
+        const textWidth = metrics.width;
+        const textHeight = 18; // Approximate height
+
+        const bubbleWidth = textWidth + this.padding * 2;
+        const bubbleHeight = textHeight + this.padding * 2;
+
+        // 말풍선 위치 계산 (동물 머리 위)
+        const bubbleX = this.animal.x + (this.animal.width / 2) - (bubbleWidth / 2);
+        const bubbleY = this.animal.y - bubbleHeight - this.arrowHeight - 10; // 10px margin
+
+        // 말풍선 그리기
+        ctx.fillStyle = 'white';
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 2;
+        
+        const x = bubbleX;
+        const y = bubbleY;
+        const w = bubbleWidth;
+        const h = bubbleHeight;
+        const r = this.radius;
+        const arrowX = this.animal.x + this.animal.width / 2;
+        
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(arrowX + 10, y + h); // 꼬리 오른쪽
+        ctx.lineTo(arrowX, y + h + this.arrowHeight); // 꼬리 끝
+        ctx.lineTo(arrowX - 10, y + h); // 꼬리 왼쪽
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+
+        ctx.fill();
+        ctx.stroke();
+
+        // 텍스트 그리기
+        ctx.fillStyle = '#333';
+        ctx.fillText(this.text, bubbleX + bubbleWidth / 2, bubbleY + bubbleHeight / 2);
     }
 }
 
@@ -326,12 +428,12 @@ const animalsData = [
 ];
 
 const ailmentsData = [
-    { name: '가시', radius: 8, color: 'rgba(0, 0, 0, 0.8)', requiredTool: '핀셋', resultImageKey: 'tweezers_result' },
-    { name: '열', radius: 15, color: 'rgba(255, 0, 0, 0.5)', requiredTool: '체온계', resultImageKey: 'thermometer_result' },
-    { name: '감기', radius: 12, color: 'rgba(100, 100, 255, 0.6)', requiredTool: '주사기', resultImageKey: 'syringe_result' },
-    { name: '상처', radius: 10, color: 'rgba(220, 20, 60, 0.7)', requiredTool: '밴드', resultImageKey: 'bandaid_result' },
-    { name: '찰과상', radius: 10, color: 'rgba(220, 20, 60, 0.7)', requiredTool: '소독약', resultImageKey: 'disinfectant_result' },
-    { name: '골절', radius: 18, color: 'rgba(100, 100, 100, 0.7)', requiredTool: '엑스레이', resultImageKey: 'xray_result' },
+    { name: '가시', radius: 8, color: 'rgba(0, 0, 0, 0.8)', requiredTool: '핀셋', resultImageKey: 'tweezers_result', dialogues: ["으앙, 뭐가 박혔어요.", "자꾸 따끔거려요.", "이것 좀 빼주세요!"] },
+    { name: '열', radius: 15, color: 'rgba(255, 0, 0, 0.5)', requiredTool: '체온계', resultImageKey: 'thermometer_result', dialogues: ["머리가 어지러워요.", "몸이 불덩이 같아요.", "자꾸 으슬으슬 추워요."] },
+    { name: '감기', radius: 12, color: 'rgba(100, 100, 255, 0.6)', requiredTool: '주사기', resultImageKey: 'syringe_result', dialogues: ["콧물이 계속 나요.", "콜록콜록, 기침이 나와요.", "목이 아파서 힘들어요."] },
+    { name: '상처', radius: 10, color: 'rgba(220, 20, 60, 0.7)', requiredTool: '밴드', resultImageKey: 'bandaid_result', dialogues: ["피가 나요, 아야!", "넘어져서 다쳤어요.", "상처가 쓰라려요."] },
+    { name: '찰과상', radius: 10, color: 'rgba(220, 20, 60, 0.7)', requiredTool: '소독약', resultImageKey: 'disinfectant_result', dialogues: ["살이 까졌어요.", "피부가 쓰라리고 아파요.", "소독해주세요."] },
+    { name: '골절', radius: 18, color: 'rgba(100, 100, 100, 0.7)', requiredTool: '엑스레이', resultImageKey: 'xray_result', dialogues: ["뼈가 부러진 것 같아요.", "움직일 수가 없어요!", "너무 아파서 걷기 힘들어요."] },
 ];
 
 const toolData = [
@@ -507,6 +609,20 @@ function generateAilments(animal) {
         
         animal.ailments.push(new Ailment(ailmentX, ailmentY, ailmentData.radius, ailmentData.color, ailmentData.name, ailmentData.requiredTool, ailmentData.resultImageKey));
     }
+
+    // 말풍선 생성
+    if (animal.ailments.length > 0) {
+        const firstAilment = animal.ailments[0];
+        // ailmentsData에서 현재 증상 정보 찾기
+        const ailmentInfo = ailmentsData.find(a => a.name === firstAilment.name);
+        
+        if (ailmentInfo && ailmentInfo.dialogues && ailmentInfo.dialogues.length > 0) {
+            // 여러 대사 중 하나를 무작위로 선택
+            const message = ailmentInfo.dialogues[Math.floor(Math.random() * ailmentInfo.dialogues.length)];
+            animal.speechBubble = new SpeechBubble(animal, message, 300); // 5초간 표시
+        }
+    }
+
     updateCurrentPatientUI(animal); // UI 업데이트
 }
 
@@ -561,6 +677,10 @@ function gameLoop() {
         if (gameOverTimer <= 0) {
             nextTurn();
         }
+    }
+
+    if (currentAnimal) {
+        currentAnimal.update();
     }
 
     // 2. 그리기
@@ -901,6 +1021,7 @@ function handleInteractionEnd() {
         if (match) {
             // 치료 성공
             playSuccessSound(); // 효과음 재생
+            currentAnimal.speechBubble = new SpeechBubble(currentAnimal, "고마워요!", 180); // 3초
             resultImage.image = imageManager.images[match.ailment.resultImageKey];
             resultImage.timer = 240; // 4초
             
@@ -922,6 +1043,7 @@ function handleInteractionEnd() {
         } else if (candidates.length > 0) {
             // 범위 내에 상처는 있지만 맞는 도구가 아님
             playFailSound(); // 실패 효과음 재생
+            currentAnimal.speechBubble = new SpeechBubble(currentAnimal, "아야! 더 아파요!", 180); // 3초
             showMessage('잘못된 도구예요!', 'red');
         }
     }
