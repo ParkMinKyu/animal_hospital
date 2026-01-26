@@ -135,6 +135,7 @@ class Animal {
         this.state = 'hurt'; // 'hurt' (아픔, 기본) or 'happy' (치료완료)
         this.speechBubble = null;
         this.activeAilmentIndex = 0; // 현재 치료해야 할 증상 인덱스
+        this.isAilmentVisible = true; // 현재 증상이 보이는지 여부
         
         // 스프라이트 시트 설정 (초기값)
         this.spriteWidth = 300; 
@@ -150,30 +151,24 @@ class Animal {
             this.spriteHeight = atlas.height / 3;
 
             // 스프라이트 좌표 계산
-            // 열(Column): 상태 (hurt=0, happy=1)
-            // 행(Row): 동물 종류 (spriteIndex)
             const col = this.state === 'happy' ? 1 : 0;
             const row = this.data.spriteIndex;
-            
-            // 미세 조정 (각 동물별 offset 적용)
             const offsetX = this.data.offsetX || 0;
             const offsetY = this.data.offsetY || 0;
-            
             const sx = col * this.spriteWidth + offsetX;
             const sy = row * this.spriteHeight + offsetY;
-
             ctx.drawImage(
                 atlas, 
-                sx, sy, this.spriteWidth, this.spriteHeight, // 소스(잘라낼) 영역
-                this.x, this.y, this.width, this.height      // 그릴 영역
+                sx, sy, this.spriteWidth, this.spriteHeight,
+                this.x, this.y, this.width, this.height
             );
         } else {
             ctx.fillStyle = 'gray';
             ctx.fillRect(this.x, this.y, this.width, this.height);
         }
         
-        // 아픈 상태일 때만 현재 증상 표시
-        if (this.state === 'hurt' && this.ailments.length > this.activeAilmentIndex) {
+        // 아픈 상태이고, 증상이 보여야 할 때만 현재 증상 표시
+        if (this.state === 'hurt' && this.isAilmentVisible && this.ailments.length > this.activeAilmentIndex) {
             this.ailments[this.activeAilmentIndex].draw(this);
         }
 
@@ -184,7 +179,6 @@ class Animal {
 
         // 디버깅용: 동물 영역 표시 (빨간 테두리)
         // ctx.strokeStyle = 'red';
-        // ctx.lineWidth = 2;
         // ctx.strokeRect(this.x, this.y, this.width, this.height);
     }
 
@@ -506,21 +500,29 @@ const treatedCountEl = document.getElementById('treated-count');
 let treatedTotalCount = 0;
 let currentTreatmentLog = []; // 현재 환자의 치료 로그
 
-// 진료 기록부 UI 업데이트 함수들
-function updateCurrentPatientUI(animal) {
-    if (!patientInfoEl || !symptomListEl) return; // 안전장치
+// 진료 기록부 UI - 새 환자 설정
+function setupNewPatient(animal) {
+    if (!patientInfoEl || !symptomListEl) return;
 
-    symptomListEl.innerHTML = ''; // 초기화
-    currentTreatmentLog = []; // 로그 초기화
+    currentTreatmentLog = []; // 새 환자이므로 로그 초기화
     
     if (!animal) {
         patientInfoEl.innerHTML = '<p>대기 중...</p>';
+        symptomListEl.innerHTML = '';
         return;
     }
 
     patientInfoEl.innerHTML = `<p>${animal.name} 환자</p>`;
+    updateSymptomListUI(animal); // 증상 목록 첫 표시
+}
+
+// 진료 기록부 UI - 증상 목록만 업데이트
+function updateSymptomListUI(animal) {
+    if (!symptomListEl || !animal) return;
+
+    symptomListEl.innerHTML = ''; // 목록 비우기
     
-    // 증상 목록 생성 (현재까지 활성화된 증상만 표시)
+    // 현재까지 활성화된 증상만 표시
     for (let i = 0; i <= animal.activeAilmentIndex && i < animal.ailments.length; i++) {
         const ailment = animal.ailments[i];
         const li = document.createElement('li');
@@ -541,7 +543,8 @@ function markAilmentAsTreated(ailmentName) {
     if (!symptomListEl) return;
     const items = symptomListEl.getElementsByTagName('li');
     for (let item of items) {
-        if (item.textContent === ailmentName && !item.classList.contains('treated')) {
+        // 증상 이름만 정확히 일치하는지 확인 (✅ 아이콘 등 제외)
+        if (item.textContent.trim().startsWith(ailmentName) && !item.classList.contains('treated')) {
             item.classList.add('treated');
             item.innerHTML += ' ✅';
             break;
@@ -570,7 +573,7 @@ function initWaitingRoom() {
     scrollX = 0;
     currentAnimal = null;
     gameState = 'waiting';
-    updateCurrentPatientUI(null);
+    setupNewPatient(null);
 }
 
 // 다음 턴 준비 (자동 진행)
@@ -634,7 +637,7 @@ function generateAilments(animal) {
         }
     }
 
-    updateCurrentPatientUI(animal); // UI 업데이트
+    setupNewPatient(animal); // UI 업데이트
 }
 
 function showMessage(text, color, duration = 120) {
@@ -872,7 +875,9 @@ function gameLoop() {
 function handleInteractionStart(pos) {
     // 사용자의 첫 상호작용 시 오디오 컨텍스트 활성화 (자동재생 정책 대응)
     if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
+        audioCtx.resume().then(() => {
+            startBGM(); // BGM 시작
+        });
     }
 
     if (gameState === 'waiting') {
@@ -1005,6 +1010,63 @@ function playGenericCuredSound(animalName) {
     oscillator.stop(audioCtx.currentTime + 1.0);
 }
 
+// --- 배경음악 (BGM) ---
+let bgmOscillator = null;
+let bgmGain = null;
+let noteIndex = 0;
+const notes = [ // C Major Scale 기반의 8마디 멜로디
+    { freq: 261.63, duration: 0.2 }, // C4
+    { freq: 293.66, duration: 0.2 }, // D4
+    { freq: 329.63, duration: 0.2 }, // E4
+    { freq: 349.23, duration: 0.2 }, // F4
+    { freq: 392.00, duration: 0.2 }, // G4
+    { freq: 440.00, duration: 0.2 }, // A4
+    { freq: 493.88, duration: 0.2 }, // B4
+    { freq: 523.25, duration: 0.2 }, // C5
+    { freq: 493.88, duration: 0.2 }, // B4
+    { freq: 440.00, duration: 0.2 }, // A4
+    { freq: 392.00, duration: 0.2 }, // G4
+    { freq: 349.23, duration: 0.2 }, // F4
+    { freq: 329.63, duration: 0.2 }, // E4
+    { freq: 293.66, duration: 0.2 }, // D4
+    { freq: 261.63, duration: 0.2 }, // C4
+    { freq: 0, duration: 0.2 }       // Rest
+];
+
+function playNextNote() {
+    if (!bgmOscillator) return; // BGM이 중지되었으면 종료
+
+    const note = notes[noteIndex];
+    const currentTime = audioCtx.currentTime;
+
+    if (note.freq > 0) {
+        bgmOscillator.frequency.setValueAtTime(note.freq, currentTime);
+        bgmGain.gain.setValueAtTime(0.08, currentTime); // 볼륨을 0.08로 줄여서 은은하게
+        bgmGain.gain.exponentialRampToValueAtTime(0.01, currentTime + note.duration);
+    } else {
+        // 쉼표 처리
+        bgmGain.gain.setValueAtTime(0, currentTime);
+    }
+    
+    noteIndex = (noteIndex + 1) % notes.length;
+    setTimeout(playNextNote, note.duration * 1000);
+}
+
+function startBGM() {
+    if (bgmOscillator) return; // 이미 재생 중이면 다시 시작하지 않음
+
+    bgmOscillator = audioCtx.createOscillator();
+    bgmGain = audioCtx.createGain();
+
+    bgmOscillator.type = 'sine'; // 부드러운 사인파
+    bgmOscillator.connect(bgmGain);
+    bgmGain.connect(audioCtx.destination);
+    
+    bgmOscillator.start();
+    playNextNote();
+}
+
+
 function handleInteractionEnd() {
     if (draggedTool && currentAnimal && currentAnimal.ailments.length > 0) {
         // 화면상 동물 좌표
@@ -1024,44 +1086,40 @@ function handleInteractionEnd() {
         if (distance < activeAilment.radius + (draggedTool.width / 4)) {
             // 2. 도구가 올바른지 확인
             if (draggedTool.name === activeAilment.requiredTool) {
-                // 치료 성공
+                // --- 즉시 실행되는 피드백 ---
                 playSuccessSound();
                 currentAnimal.speechBubble = new SpeechBubble(currentAnimal, "고마워요!", 180);
+                currentAnimal.isAilmentVisible = false; // 즉시 증상 숨기기
                 resultImage.image = imageManager.images[activeAilment.resultImageKey];
                 resultImage.timer = 240;
                 
-                // UI에서 현재 증상 '치료 완료'로 마킹
                 markAilmentAsTreated(activeAilment.name);
                 currentTreatmentLog.push({ ailment: activeAilment.name, tool: draggedTool.name });
 
-                currentAnimal.activeAilmentIndex++; // 다음 증상으로 인덱스 이동
+                // --- 딜레이 후 다음 단계 진행 ---
+                setTimeout(() => {
+                    currentAnimal.activeAilmentIndex++;
 
-                // 남은 증상이 있는지 확인
-                if (currentAnimal.activeAilmentIndex < currentAnimal.ailments.length) {
-                    // 다음 증상 공개
-                    const nextAilment = currentAnimal.ailments[currentAnimal.activeAilmentIndex];
-                    const ailmentInfo = ailmentsData.find(a => a.name === nextAilment.name);
-                    if (ailmentInfo) {
-                        const message = ailmentInfo.dialogues[Math.floor(Math.random() * ailmentInfo.dialogues.length)];
-                        // 약간의 딜레이 후 다음 말풍선 표시 (고맙다는 말풍선 사라질 시간)
-                        setTimeout(() => {
-                            currentAnimal.speechBubble = new SpeechBubble(currentAnimal, `그리고... ${message}`, 300);
-                            updateCurrentPatientUI(currentAnimal); // UI 업데이트해서 다음 증상 표시
-                        }, 2000); // 2초
-                    }
-                } else {
-                    // 모든 증상 치료 완료
-                    setTimeout(() => {
+                    if (currentAnimal.activeAilmentIndex < currentAnimal.ailments.length) {
+                        const nextAilment = currentAnimal.ailments[currentAnimal.activeAilmentIndex];
+                        const ailmentInfo = ailmentsData.find(a => a.name === nextAilment.name);
+                        if (ailmentInfo) {
+                            const message = ailmentInfo.dialogues[Math.floor(Math.random() * ailmentInfo.dialogues.length)];
+                            currentAnimal.speechBubble = new SpeechBubble(currentAnimal, message, 300);
+                            updateSymptomListUI(currentAnimal);
+                            currentAnimal.isAilmentVisible = true; // 다음 증상 표시하기
+                        }
+                    } else {
                         playSound(currentAnimal.data.curedSound, currentAnimal.name, 'cured');
                         gameState = 'gameOver';
                         gameOverTimer = 300;
                         currentAnimal.state = 'happy';
                         addHistoryRecord(currentAnimal);
-                    }, 2000); // 2초
-                }
+                    }
+                }, 3000);
 
             } else {
-                // 도구가 틀렸을 때
+                // 도구가 틀렸을 때 (증상은 계속 보여야 함)
                 playFailSound();
                 currentAnimal.speechBubble = new SpeechBubble(currentAnimal, "아야! 그게 아니에요!", 180);
                 showMessage('잘못된 도구예요!', 'red');
