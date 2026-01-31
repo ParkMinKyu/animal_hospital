@@ -272,12 +272,12 @@ const animalsData = [
 ];
 
 const ailmentsData = [
-    { name: '가시', radius: 8, color: 'rgba(0,0,0,0.8)', requiredTool: '핀셋', resultImageKey: 'tweezers_result', dialogues: ["으앙, 뭐가 박혔어요.", "자꾸 따끔거려요.", "이것 좀 빼주세요!"] },
-    { name: '열', radius: 15, color: 'rgba(255,0,0,0.5)', requiredTool: '체온계', resultImageKey: 'thermometer_result', dialogues: ["머리가 어지러워요.", "몸이 불덩이 같아요.", "자꾸 으슬으슬 추워요."] },
-    { name: '감기', radius: 12, color: 'rgba(100,100,255,0.6)', requiredTool: '주사기', resultImageKey: 'syringe_result', dialogues: ["콧물이 계속 나요.", "콜록콜록, 기침이 나와요.", "목이 아파서 힘들어요."] },
-    { name: '상처', radius: 10, color: 'rgba(220,20,60,0.7)', requiredTool: '밴드', resultImageKey: 'bandaid_result', dialogues: ["피가 나요, 아야!", "넘어져서 다쳤어요.", "상처가 쓰라려요."] },
-    { name: '찰과상', radius: 10, color: 'rgba(220,20,60,0.7)', requiredTool: '소독약', resultImageKey: 'disinfectant_result', dialogues: ["살이 까졌어요.", "피부가 쓰라리고 아파요.", "소독해주세요."] },
-    { name: '골절', radius: 18, color: 'rgba(100,100,100,0.7)', requiredTool: '엑스레이', resultImageKey: 'xray_result', dialogues: ["뼈가 부러진 것 같아요.", "움직일 수가 없어요!", "너무 아파서 걷기 힘들어요."] }
+    { name: '가시', radius: 8, color: 'rgba(0,0,0,0.8)', requiredTool: '핀셋', resultImageKey: 'tweezers_result', dialogues: ["으앙, 뭐가 박혔어요. 핀셋으로 빼주세요.", "자꾸 따끔거려요. 핀셋으로 빼주세요.", "이것 좀 핀셋으로 빼주세요!"] },
+    { name: '열', radius: 15, color: 'rgba(255,0,0,0.5)', requiredTool: '체온계', resultImageKey: 'thermometer_result', dialogues: ["머리가 어지러워요. 체온계로 열을 재주세요.", "몸이 불덩이 같아요. 체온계로 열을 재주세요.", "자꾸 으슬으슬 추워요. 체온계로 열을 재주세요."] },
+    { name: '감기', radius: 12, color: 'rgba(100,100,255,0.6)', requiredTool: '주사기', resultImageKey: 'syringe_result', dialogues: ["콧물이 계속 나요. 주사를 놔주세요.", "콜록콜록, 기침이 나와요. 주사를 놔주세요.", "목이 아파서 힘들어요. 주사를 놔주세요."] },
+    { name: '상처', radius: 10, color: 'rgba(220,20,60,0.7)', requiredTool: '밴드', resultImageKey: 'bandaid_result', dialogues: ["피가 나요, 아야! 밴드를 붙여 주세요.", "넘어져서 다쳤어요. 밴드를 붙여 주세요.", "상처가 쓰라려요. 밴드를 붙여 주세요."] },
+    { name: '찰과상', radius: 10, color: 'rgba(220,20,60,0.7)', requiredTool: '소독약', resultImageKey: 'disinfectant_result', dialogues: ["살이 까졌어요. 소독해 주세요.", "피부가 쓰라리고 아파요. 소독해 주세요.", "소독해주세요."] },
+    { name: '골절', radius: 18, color: 'rgba(100,100,100,0.7)', requiredTool: '엑스레이', resultImageKey: 'xray_result', dialogues: ["뼈가 부러진 것 같아요. 엑스레이 찍어주세요.", "움직일 수가 없어요! 엑스레이 찍어주세요.", "너무 아파서 걷기 힘들어요. 엑스레이 찍어주세요."] }
 ];
 
 const toolData = [
@@ -348,27 +348,32 @@ function generateAilments(a) {
     }
     if (a.ailments.length > 0) {
         const info = ailmentsData.find(ad => ad.name === a.ailments[0].name);
-        a.speechBubble = new SpeechBubble(a, info.dialogues[Math.floor(Math.random() * info.dialogues.length)], 300);
+        const msg = Math.floor(Math.random() * info.dialogues.length);
+        a.speechBubble = new SpeechBubble(a, info.dialogues[msg], 300);
+        speak(info.dialogues[msg]);
     }
     setupNewPatient(a);
 }
 
 function completeMinigame() {
     playSuccessSound(); currentAnimal.speechBubble = new SpeechBubble(currentAnimal, "고마워요!", 180);
-    currentAnimal.isAilmentVisible = false; resultImage.image = imageManager.images[minigame.ailment.resultImageKey]; resultImage.timer = 240;
+    speak("고마워요");
+    currentAnimal.isAilmentVisible = false; //resultImage.image = imageManager.images[minigame.ailment.resultImageKey]; resultImage.timer = 240;
     markAilmentAsTreated(minigame.ailment.name); currentTreatmentLog.push({ ailment: minigame.ailment.name, tool: minigame.tool.name });
     minigame.tool.resetPosition(); minigame = null;
     setTimeout(() => {
         currentAnimal.activeAilmentIndex++;
         if (currentAnimal.activeAilmentIndex < currentAnimal.ailments.length) {
             const next = currentAnimal.ailments[currentAnimal.activeAilmentIndex], info = ailmentsData.find(ad => ad.name === next.name);
-            currentAnimal.speechBubble = new SpeechBubble(currentAnimal, info.dialogues[Math.floor(Math.random() * info.dialogues.length)], 300);
+            const msg = Math.floor(Math.random() * info.dialogues.length);
+            currentAnimal.speechBubble = new SpeechBubble(currentAnimal, info.dialogues[msg], 300);
             updateSymptomListUI(currentAnimal); currentAnimal.isAilmentVisible = true;
+            speak(info.dialogues[msg]);
         } else { playSound(currentAnimal.data.curedSound, currentAnimal.name, 'cured'); gameState = 'gameOver'; gameOverTimer = 300; currentAnimal.state = 'happy'; addHistoryRecord(currentAnimal); }
     }, 3000);
 }
 
-function handleMouseDown(pos) {
+function handleMouseDown(pos) {    
     if (audioCtx.state === 'suspended') audioCtx.resume();
     if (gameState === 'waiting') { startTransition(); return; }
     if (gameState !== 'playing') return;
@@ -406,6 +411,7 @@ function handleMouseUp(pos) {
             const tInfo = toolData.find(t => t.name === draggedTool.name);
             if (tInfo.interactionType === 'drag') {
                 playSuccessSound(); currentAnimal.speechBubble = new SpeechBubble(currentAnimal, "고마워요!", 180); currentAnimal.isAilmentVisible = false;
+                speak("고마워요");
                 resultImage.image = imageManager.images[active.resultImageKey]; resultImage.timer = 240; markAilmentAsTreated(active.name);
                 currentTreatmentLog.push({ ailment: active.name, tool: draggedTool.name });
                 setTimeout(() => {
@@ -420,8 +426,9 @@ function handleMouseUp(pos) {
                 minigame = { tool: draggedTool, ailment: active, type: tInfo.interactionType, progress: 0, required: tInfo.duration || tInfo.distance || tInfo.clicks, startTime: null };
                 const msg = minigame.type === 'hold' ? "꾸욱 눌러주세요!" : minigame.type === 'rub' ? "문질러주세요!" : "클릭해주세요!";
                 currentAnimal.speechBubble = new SpeechBubble(currentAnimal, msg, 180);
+                speak(msg);
             }
-        } else if (dist < active.radius + 32) { playFailSound(); currentAnimal.speechBubble = new SpeechBubble(currentAnimal, "아야! 그게 아니에요!", 180); }
+        } else if (dist < active.radius + 32) { playFailSound(); currentAnimal.speechBubble = new SpeechBubble(currentAnimal, "아야! 그게 아니에요!", 180); speak("아야 그게 아니에요"); }
         if (reset) draggedTool.resetPosition(); draggedTool = null;
     }
 }
@@ -473,7 +480,7 @@ function gameLoop() {
     // 대기실 텍스트 (translate 바깥에 배치하여 고정 표시)
     if (gameState === 'waiting') { 
         ctx.fillStyle = 'black'; ctx.font = '30px Arial'; ctx.textAlign = 'center'; 
-        ctx.fillText('아픈 친구들이 있어요 클릭해서 진료를 시작 해주세요!', world.width / 2, 100); 
+        ctx.fillText('아픈 친구들이 있어요. 기록부의 시작하기를 눌러 시작 해주세요!', world.width / 2, 100); 
     }
 
     if (gameState === 'loading') { ctx.fillStyle = 'black'; ctx.font = '30px Arial'; ctx.textAlign = 'center'; ctx.fillText('이미지 로딩중...', world.width / 2, world.height / 2); }
@@ -501,11 +508,62 @@ function nextTurn() {
     gameState = 'entering'; 
 }
 
-canvas.addEventListener('mousedown', (e) => handleMouseDown({ x: e.offsetX, y: e.offsetY }));
+canvas.addEventListener('mousedown', (e) => { unlockTTS(); handleMouseDown({ x: e.offsetX, y: e.offsetY }) });
 canvas.addEventListener('mousemove', (e) => handleMouseMove({ x: e.offsetX, y: e.offsetY }));
 canvas.addEventListener('mouseup', (e) => handleMouseUp({ x: e.offsetX, y: e.offsetY }));
-canvas.addEventListener('touchstart', (e) => { e.preventDefault(); const t = e.touches[0], r = canvas.getBoundingClientRect(); handleMouseDown({ x: t.clientX - r.left, y: t.clientY - r.top }); }, { passive: false });
+canvas.addEventListener('touchstart', (e) => { unlockTTS(); e.preventDefault(); const t = e.touches[0], r = canvas.getBoundingClientRect(); handleMouseDown({ x: t.clientX - r.left, y: t.clientY - r.top }); }, { passive: false });
 canvas.addEventListener('touchmove', (e) => { e.preventDefault(); const t = e.touches[0], r = canvas.getBoundingClientRect(); handleMouseMove({ x: t.clientX - r.left, y: t.clientY - r.top }); }, { passive: false });
 canvas.addEventListener('touchend', (e) => { e.preventDefault(); handleMouseUp(); });
 
 imageManager.loadImages(() => { audioManager.loadAudios(() => { initWaitingRoom(); gameLoop(); }); });
+
+let audioUnlocked = false;
+
+function unlockTTS() {
+  if (audioUnlocked) return;
+
+  const u = new SpeechSynthesisUtterance(" ");
+  speechSynthesis.speak(u);
+  audioUnlocked = true;
+
+  console.log("🔊 TTS unlocked");
+}
+
+let voicesReady = false;
+
+function loadVoices() {
+  const voices = speechSynthesis.getVoices();
+  if (voices.length > 0) {
+    voicesReady = true;
+  }
+}
+
+// iOS 대응
+speechSynthesis.onvoiceschanged = loadVoices;
+
+function speak(text) {
+  if (!voicesReady) {
+    loadVoices();
+  }
+
+  const utter = new SpeechSynthesisUtterance(text);
+
+  // 영어가 제일 안정적
+  utter.lang = "ko-KR";
+  utter.rate = 0.95;   // 아이용
+  utter.pitch = 1.4;   // 동물 느낌
+  utter.volume = 1.0;
+
+  speechSynthesis.cancel(); // 중복 방지
+  speechSynthesis.speak(utter);
+}
+
+document.getElementById("startBtn").addEventListener("click", () => {
+  // 🔓 오디오 세션 언락
+  const dummy = new SpeechSynthesisUtterance(" ");
+  speechSynthesis.speak(dummy);
+  document.getElementById("startBtn").style.display = "none";
+  startTransition()
+  // 실제 대사
+  speak("진료를 시작합니다.");
+});
